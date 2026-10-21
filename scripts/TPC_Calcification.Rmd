@@ -669,6 +669,7 @@ traits_long_2025 <- traits_long_2025 %>%
 Bind dfs together 
 ```{r}
 traits_long_all <- rbind(traits_long_2023, traits_long_2025)
+write.csv(traits_long_all, "../output/TPC_Calcification/TPC_Calcification_metrics.csv")
 ```
 
 ## MCAP Statistics comparing 2023 v. 2025 TPC photosynthesis metrics 
