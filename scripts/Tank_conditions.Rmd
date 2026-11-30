@@ -1,0 +1,132 @@
+---
+title: "Tank conditions"
+author: "Jill Ashey"
+date: "2026-11-30"
+output: html_document
+---
+
+Light and temperatures in holding tanks during TPC trials. Data from CRL Grafana. 
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+library(fs)
+```
+
+## 2023 
+
+### Light
+
+No light data for 2023 (PAR sensors not installed yet). Will use light values from Federica's 2026 paper since I'm assuming they were in the same tanks. 
+
+### Temperature 
+
+Read in csvs
+```{r}
+data_dir <- "../data/environmental/tanks/2023"
+
+# CSV files 
+files <- dir_ls(data_dir, regexp = "controller.*\\.csv$")
+
+controller_data <- files %>%
+  map_dfr(function(file_path) {
+    # Read CSV, skipping the header line if needed
+    # (If skipping the header line drops column names, use skip = 1 and set col_names explicitly)
+    df <- read_csv(
+      file_path,
+      skip = 1, 
+      col_names = c("Time", "PV", "SP"),
+      col_types = cols(
+        Time = col_datetime(),
+        PV   = col_character(),
+        SP   = col_character()
+      ),
+      show_col_types = FALSE
+    )
+    
+    # Extract controller ID from file path (e.g., "controller01")
+    controller_id <- str_extract(path_file(file_path), "controller\\d+")
+    
+    # Clean up numerical values (strip " °C" unit strings)
+    df %>%
+      mutate(
+        Controller = controller_id,
+        PV = as.numeric(str_replace(PV, "\\s*°C", "")),
+        SP = as.numeric(str_replace(SP, "\\s*°C", ""))
+      )
+  })
+```
+
+Plot data
+```{r}
+# Pivot data long for easy ggplot visualization
+plot_data <- controller_data %>%
+  pivot_longer(
+    cols = c(PV, SP),
+    names_to = "Metric",
+    values_to = "Temperature_C"
+  )
+
+# Plot timeseries by Controller
+ggplot(plot_data, aes(x = Time, y = Temperature_C, color = Metric)) +
+  geom_line(alpha = 0.8, linewidth = 0.6) +
+  facet_wrap(~ Controller, scales = "free_y") +
+  scale_color_manual(values = c("PV" = "#3b244d", "SP" = "#f2916b")) +
+  labs(
+    title = "Tank Controller Temperature Time Series",
+    x = "Time",
+    y = "Temperature (°C)",
+    color = "Type"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    panel.grid.minor = element_blank()
+  )
+```
+
+Calculate avg across controllers
+```{r}
+# Calculate mean PV and SP across all controllers per timepoint
+summary_data <- plot_data %>%
+  mutate(
+    # Floor timestamps to the minute (e.g., 00:00:57 -> 00:00:00)
+    Time_min = floor_date(Time, unit = "minute")
+  ) %>%
+  group_by(Time_min, Metric) %>%
+  dplyr::summarize(
+    Mean_Temp = mean(Temperature_C, na.rm = TRUE),
+    SD_Temp   = sd(Temperature_C, na.rm = TRUE),
+    N_tanks   = n(),
+    SE_Temp   = SD_Temp / sqrt(N_tanks),
+    .groups   = "drop"
+  )
+
+ggplot(summary_data, aes(x = Time_min, y = Mean_Temp, color = Metric, fill = Metric)) +
+  # Shaded region representing ± 1 SD (or use SE_Temp for Standard Error)
+  geom_ribbon(
+    aes(ymin = Mean_Temp - SE_Temp, ymax = Mean_Temp + SE_Temp),
+    alpha = 0.2,
+    color = NA
+  ) +
+  # Line for the mean temperature across controllers
+  geom_line(linewidth = 0.8) +
+  scale_color_manual(values = c("PV" = "#3b244d", "SP" = "#f2916b")) +
+  scale_fill_manual(values = c("PV" = "#3b244d", "SP" = "#f2916b")) +
+  labs(
+    title = "Mean Tank Controller Temperature Over Time",
+    subtitle = "Ribbon represents ± 1 Standard Deviation across controllers",
+    x = "Time",
+    y = "Temperature (°C)",
+    color = "Metric",
+    fill = "Metric"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    panel.grid.minor = element_blank()
+  )
+```
+
+plot 2025 light and temp and compare to HIMB station

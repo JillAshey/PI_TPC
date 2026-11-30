@@ -27,10 +27,20 @@ Run this before running any ANOVAs
 options(contrasts = c("contr.sum", "contr.poly"))
 ```
 
-Read in surface area data
+Read in surface area data and metadata
 ```{r}
-surface_area <- read.csv("../data/Surface_Area/Surface_Area_wax_seasonal.csv")
+surface_area <- read.csv("../data/Surface_Area/surface_area_wax.csv")
 surface_area$ColonyID <- as.character(surface_area$ColonyID)
+
+# metadata
+meta <- read.csv("../data/Pairs_metadata.csv")
+meta$ColonyID <- as.character(meta$ColonyID)
+
+# Merge with surface area
+surface_area <- surface_area %>% 
+  full_join(meta, by = c("ColonyID", "Species")) %>%
+  na.omit() %>%
+  dplyr::select(ColonyID, Species, Timepoint, surface.area.cm2, Phenotype)
 ```
 
 ## Read in 2019 and 2021 data 
@@ -48,6 +58,7 @@ data_2019 <- data_2019 %>%
                              "Bleach" ~ "Susceptible", 
                              "Non-bleach" ~ "Resistant",
                              .default = Phenotype))
+
 ```
 
 ## Pmax 
@@ -55,7 +66,7 @@ data_2019 <- data_2019 %>%
 Read in Pmax data 
 ```{r}
 pi_2023 <- read_csv("../output/pi_curves/Sept2023/pi_curve_metrics_Sept2023.csv")
-# add 2024?
+pi_2024 <- read_csv("../output/pi_curves/Oct2024/pi_curve_metrics_Oct2024.csv")
 pi_2025 <- read_csv("../output/pi_curves/Oct2025/pi_curve_metrics_Oct2025.csv")
 ```
 
@@ -64,13 +75,16 @@ Select certain cols
 pi_2023 <- pi_2023 %>%
   dplyr::select(Colony_ID, Pmax, Date, Species, Phenotype)
 
+pi_2024 <- pi_2024 %>%
+  dplyr::select(Colony_ID, Pmax, Date, Species, Phenotype)
+
 pi_2025 <- pi_2025 %>%
   dplyr::select(Colony_ID, Pmax, Date, Species, Phenotype)
 ```
 
 ### Bind data w/ historical data 
 
-Select Pmax from 2019 and 2021
+Select Pmax from old data 
 ```{r}
 pi_data_2019 <- data_2019 %>%
   dplyr::select(Colony_ID, Pmax, Date, Species, Phenotype)
@@ -78,7 +92,7 @@ pi_data_2019 <- data_2019 %>%
 
 Bind with 2019 and 2021 data 
 ```{r}
-pi_data <- bind_rows(pi_data_2019, pi_2023, pi_2025)
+pi_data <- bind_rows(pi_data_2019, pi_2023, pi_2024, pi_2025)
 ```
 
 Add Year column
@@ -86,9 +100,13 @@ Add Year column
 pi_data <- pi_data %>%
   mutate(Year = case_match(Date,
     as.Date("2019-10-02") ~ "2019",
+    as.Date("2020-11-05") ~ "2020",
     as.Date("2021-10-08") ~ "2021",
+    as.Date("2022-09-01") ~ "2022",
     as.Date("2023-09-14") ~ "2023",
     as.Date("2023-09-15") ~ "2023",
+    as.Date("2024-10-01") ~ "2024",
+    as.Date("2024-10-02") ~ "2024",
     as.Date("2025-10-02") ~ "2025",
     .default = as.character(Date)))
 ```
@@ -191,7 +209,7 @@ ggplot(pi_data_pcomp, aes(x = Year, y = Pmax, color = Phenotype, group = Phenoty
   theme_classic()
 ```
 
-Year, Phenotype, and Year x Phenotype are significant. 
+Year and Year x Phenotype are significant. 
 
 ## AFDW
 
@@ -216,7 +234,7 @@ afdw <- afdw %>%
           ash_biomass_g = dry_mass_g_mL - burnt_mass_g_mL,
           afdw_mg_cm2 = (ash_biomass_g*1000)/surface.area.cm2) %>%
     mutate(Year = case_match(Timepoint,
-                           "September_2023" ~ "2023", "October_2025" ~ "2025", .default = Timepoint)) %>%
+                           "September 2023" ~ "2023", "October 2024" ~ "2024", "October 2025" ~ "2025", .default = Timepoint)) %>%
   select(ColonyID, afdw_mg_cm2, Species, Phenotype, Year)
 ```
 
@@ -232,7 +250,9 @@ afdw_data_2019 <- data_2019 %>%
   mutate(ColonyID = as.character(ColonyID)) %>%
   mutate(Year = case_match(Date,
     as.Date("2019-10-02") ~ "2019",
+    as.Date("2020-11-05") ~ "2020",
     as.Date("2021-10-08") ~ "2021",
+    as.Date("2022-09-01") ~ "2022",
     .default = as.character(Date))) %>%
   select(ColonyID, afdw_mg_cm2, Species, Phenotype, Year)
 ```
@@ -343,7 +363,7 @@ qqline(afdw_data_pcomp$sqrt, col = "red")
 shapiro.test(afdw_data_pcomp$sqrt)
 ```
 
-Log and sqrt produced normality. Proceed with sqrt 
+Log and sqrt produced normality. Proceed with log 
 
 Run linear mixed effects model 
 ```{r}
@@ -368,6 +388,8 @@ ggplot(afdw_data_pcomp, aes(x = Year, y = afdw_mg_cm2, color = Phenotype, group 
 ```
 
 ## Symbiont density 
+
+NEED TO EDIT THE SYM DATA TO CALCULATE ALL DATES FROM RAW DATA -- NEED TO FIND 2020 AND 2022
 
 ### Process data (al years) 
 
@@ -433,11 +455,11 @@ Merge raw data and metadata
 sym_counts <- left_join(meta_sym, combined_df, by = c("Date", "Run", "Well"))
 ```
 
-Remove samples marked "Do not use" and only keep Oct 2019, Oct 2021, Sept 2023 and Oct 2025 time points
+Remove samples marked "Do not use" and only keep Sept 2023, Oct 2024 and Oct 2025 time points
 ```{r}
 sym_counts <- sym_counts %>%
   filter(is.na(Use) | Use == "") %>%
-  filter(Timepoint %in% c("September_2023", "October_2025", "October_2019", "October_2021"))
+  filter(Timepoint %in% c("September 2023", "October 2024", "October 2025"))
 ```
 
 Calculate mean counts per sample and number of cells per sample 
@@ -461,17 +483,13 @@ sym_counts_avg$ColonyID <- as.character(sym_counts_avg$ColonyID)
 
 Read in surface area df, merge with sym counts, and calculate cells/cm2
 ```{r}
-surface_area <- read.csv("../data/Surface_Area/Surface_Area_wax_seasonal.csv")
-surface_area$ColonyID <- as.character(surface_area$ColonyID)
-
 sym_counts_avg <- sym_counts_avg %>%
   left_join(surface_area, by = c("ColonyID", "Timepoint")) %>%
   mutate(cells_cm2_M = (cells/surface.area.cm2) / 1e6) %>%
   mutate(Year = case_match(Timepoint,
-                           "October_2019" ~ "2019",
-                           "October_2021" ~ "2021",
-                           "September_2023" ~ "2023",
-                           "October_2025" ~ "2025",
+                           "September 2023" ~ "2023",
+                           "October 2024" ~ "2024",
+                           "October 2025" ~ "2025",
                            .default = Timepoint)) %>%
   select(ColonyID, cells, cells_cm2_M, Species, Phenotype, Year)
 
@@ -534,60 +552,61 @@ ggplot(sym_data, aes(x = Year, y = cells_cm2_M, color = Phenotype, group = inter
   theme_classic()
 ```
 
-Join with ADFW data 
+Select certain cols and bind with old data
 ```{r}
-afdw <- read.csv("../output/Physiology/AFDW_all_years.csv")
-afdw$ColonyID <- as.character(afdw$ColonyID)
-afdw$Year <- as.character(afdw$Year)
+sym_data <- sym_data %>%
+  select(ColonyID, Species, Phenotype, Year, cells_cm2_M) %>%
+  dplyr::rename("Sym_density" = "cells_cm2_M")
 
-sym_afdw <- sym_data %>%
-  left_join(afdw, by = c("ColonyID", "Year")) %>%
-  mutate(
-    sym_per_mg = cells / afdw_mg_cm2,
-    sym_per_mg_M = sym_per_mg / 1e6)
+sym_data_2019 <- data_2019 %>%
+  mutate(Year = case_match(Date,
+    as.Date("2019-10-02") ~ "2019",
+    as.Date("2020-11-05") ~ "2020",
+    as.Date("2021-10-08") ~ "2021",
+    as.Date("2022-09-01") ~ "2022",
+    .default = as.character(Date))) %>%
+  dplyr::rename(
+    ColonyID = Colony_ID) %>%
+  select(ColonyID, Species, Phenotype, Year, Sym_density)
 
-ggplot(sym_afdw, aes(x = Year, y = sym_per_mg, color = Phenotype.x, group = interaction(Species.x, Phenotype.x))) +
-  stat_summary(fun = mean, geom = "point") +
-  stat_summary(fun = mean, geom = "line") +
-  stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.1) +
-  facet_wrap(~Species.x) +
-  theme_classic()
+# bind 
+all_sym <- rbind(sym_data, sym_data_2019)
 ```
 
 Save as csv
 ```{r}
-write.csv(sym_data, "../output/Physiology/sym_density_all_years.csv")
+write.csv(all_sym, "../output/Physiology/sym_density_all_years.csv")
 ```
 
 ### MCAP statistics comparing sym density over time and by phenotype 
 
 Subset by Mcap only 
 ```{r}
-sym_data_mcap <- sym_data %>%
+sym_data_mcap <- all_sym %>%
   filter(Species == "Montipora capitata")
 ```
 
 Check for normality
 ```{r}
-hist(sym_data_mcap$cells_cm2_M)
+hist(sym_data_mcap$Sym_density)
 
 # Q-Q Plot
-qqnorm(sym_data_mcap$cells_cm2_M)
-qqline(sym_data_mcap$cells_cm2_M, col = "red")
+qqnorm(sym_data_mcap$Sym_density)
+qqline(sym_data_mcap$Sym_density, col = "red")
 
 # Shapiro-Wilk Test
-shapiro.test(sym_data_mcap$cells_cm2_M)
+shapiro.test(sym_data_mcap$Sym_density)
 ```
 
 Data is not normal. Transform data to achieve normality 
 ```{r}
-sym_data_mcap$log <- log(sym_data_mcap$cells_cm2_M)
+sym_data_mcap$log <- log(sym_data_mcap$Sym_density)
 hist(sym_data_mcap$log)
 qqnorm(sym_data_mcap$log)
 qqline(sym_data_mcap$log, col = "red")
 shapiro.test(sym_data_mcap$log)
 
-sym_data_mcap$sqrt <- sqrt(sym_data_mcap$cells_cm2_M)
+sym_data_mcap$sqrt <- sqrt(sym_data_mcap$Sym_density)
 hist(sym_data_mcap$sqrt)
 qqnorm(sym_data_mcap$sqrt)
 qqline(sym_data_mcap$sqrt, col = "red")
@@ -611,7 +630,7 @@ emmeans(sym.model, pairwise ~ Year)
 emmeans(sym.model, pairwise ~ Phenotype)
 
 # Check plot to make sure results make sense
-ggplot(sym_data_mcap, aes(x = Year, y = cells_cm2_M, color = Phenotype, group = Phenotype)) +
+ggplot(sym_data_mcap, aes(x = Year, y = Sym_density, color = Phenotype, group = Phenotype)) +
   stat_summary(fun = mean, geom = "point") +
   stat_summary(fun = mean, geom = "line") +
   stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.1) +
@@ -625,31 +644,31 @@ Year and Phenotype are significant.
 
 Subset by Pcomp only 
 ```{r}
-sym_data_pcomp <- sym_data %>%
+sym_data_pcomp <- all_sym %>%
   filter(Species == "Porites compressa")
 ```
 
 Check for normality
 ```{r}
-hist(sym_data_pcomp$cells_cm2_M)
+hist(sym_data_pcomp$Sym_density)
 
 # Q-Q Plot
-qqnorm(sym_data_pcomp$cells_cm2_M)
-qqline(sym_data_pcomp$cells_cm2_M, col = "red")
+qqnorm(sym_data_pcomp$Sym_density)
+qqline(sym_data_pcomp$Sym_density, col = "red")
 
 # Shapiro-Wilk Test
-shapiro.test(sym_data_pcomp$cells_cm2_M)
+shapiro.test(sym_data_pcomp$Sym_density)
 ```
 
 Data is not normal. Transform data to achieve normality 
 ```{r}
-sym_data_pcomp$log <- log(sym_data_pcomp$cells_cm2_M)
+sym_data_pcomp$log <- log(sym_data_pcomp$Sym_density)
 hist(sym_data_pcomp$log)
 qqnorm(sym_data_pcomp$log)
 qqline(sym_data_pcomp$log, col = "red")
 shapiro.test(sym_data_pcomp$log)
 
-sym_data_pcomp$sqrt <- sqrt(sym_data_pcomp$cells_cm2_M)
+sym_data_pcomp$sqrt <- sqrt(sym_data_pcomp$Sym_density)
 hist(sym_data_pcomp$sqrt)
 qqnorm(sym_data_pcomp$sqrt)
 qqline(sym_data_pcomp$sqrt, col = "red")
@@ -672,7 +691,7 @@ lattice::qqmath(sym.model)
 emmeans(sym.model, pairwise ~ Year)
 
 # Check plot to make sure results make sense
-ggplot(sym_data_pcomp, aes(x = Year, y = cells_cm2_M, color = Phenotype, group = Phenotype)) +
+ggplot(sym_data_pcomp, aes(x = Year, y = Sym_density, color = Phenotype, group = Phenotype)) +
   stat_summary(fun = mean, geom = "point") +
   stat_summary(fun = mean, geom = "line") +
   stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.1) +
@@ -692,11 +711,14 @@ color <- read.csv("../data/Physiology/color_score.csv")
 Subset by dates of interest, remove any rows that have no data, and add year column
 ```{r}
 color_filtered <- color %>%
-  filter(Date %in% c("2019-10-2", "2021-10-8", "2023-09-13", "2025-10-1"), !is.na(Mean)) %>%
+  filter(Date %in% c("2019-10-2", "2020-10-8", "2021-10-8", "2022-9-1", "2023-09-13", "2024-9-30", "2025-10-1"), !is.na(Mean)) %>%
   mutate(Year = case_match(Date,
       "2019-10-2"  ~ "2019",
+      "2020-10-8" ~ "2020",
       "2021-10-8"  ~ "2021",
+      "2022-9-1" ~ "2022",
       "2023-09-13" ~ "2023",
+      "2024-9-30" ~ "2024",
       "2025-10-1"  ~ "2025"))
 ```
 
