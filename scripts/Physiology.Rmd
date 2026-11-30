@@ -41,7 +41,7 @@ data_2019 <- read_csv("../data/Physiology/904962_v1_coral_physiology.csv")
 Select certain cols, filter by dates, rename cols to match the ones below, and assign susceptible and resistant tags 
 ```{r}
 data_2019 <- data_2019 %>%
-  filter(Date %in% as.Date(c("2019-10-02", "2021-10-08"))) %>%
+  filter(Date %in% as.Date(c("2019-10-02", "2020-11-05", "2021-10-08", "2022-09-01"))) %>%
   dplyr::rename(Colony_ID = Coral_ID, Phenotype = Bleach, Rd = R) %>%
   dplyr::select(Colony_ID, Pmax, Rd, Sym_density, AFDW, Date, Species, Phenotype, Sym_density, AFDW) %>%
   mutate(Phenotype = case_match(Phenotype, 
@@ -55,6 +55,7 @@ data_2019 <- data_2019 %>%
 Read in Pmax data 
 ```{r}
 pi_2023 <- read_csv("../output/pi_curves/Sept2023/pi_curve_metrics_Sept2023.csv")
+# add 2024?
 pi_2025 <- read_csv("../output/pi_curves/Oct2025/pi_curve_metrics_Oct2025.csv")
 ```
 

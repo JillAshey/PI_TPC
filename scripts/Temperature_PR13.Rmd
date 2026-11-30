@@ -871,7 +871,6 @@ results <- purrr::map_dfr(1:nrow(sample_dates), function(i) {
 })
 
 results
-
 ```
 
 
@@ -1018,26 +1017,34 @@ ggsave("../output/environmental/Temperatures_2023_and_2025.png",
 
 ## Plotting for PI TPC paper 
 
-Subset by March-October for 2019, 2021, 2023, and 2025 
+Subset by March-October 2019-2025
 ```{r}
 combined_data$datetime <- as.POSIXct(combined_data$datetime)
 
 subset_data <- combined_data %>%
-  filter(year %in% c(2019, 2021, 2023, 2025),
+  filter(year %in% c(2019, 2020, 2021, 2022, 2023, 2024, 2025),
          month >= 3 & month <= 10)
 ```
 
-We have some data missing from 2019 and 2021. I am going to supplement this data with water temp data from the NOAA HIMB station (Station MOKH1 - 1612480). Read in data from 2019 and 2021 
+We have some data missing. I am going to supplement this data with water temp data from the NOAA HIMB station (Station MOKH1 - 1612480).
 ```{r}
 temp_2019 <- read.table("../data/environmental/mokh1h2019.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
 colnames(temp_2019) <- c("year", "month", "day", "hour", "Temperature")
+temp_2020 <- read.table("../data/environmental/mokh1h2020.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
+colnames(temp_2020) <- c("year", "month", "day", "hour", "Temperature")
 temp_2021 <- read.table("../data/environmental/mokh1h2021.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
 colnames(temp_2021) <- c("year", "month", "day", "hour", "Temperature")
+temp_2022 <- read.table("../data/environmental/mokh1h2022.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
+colnames(temp_2022) <- c("year", "month", "day", "hour", "Temperature")
+temp_2023 <- read.table("../data/environmental/mokh1h2023.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
+colnames(temp_2023) <- c("year", "month", "day", "hour", "Temperature")
+temp_2024 <- read.table("../data/environmental/mokh1h2024.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
+colnames(temp_2024) <- c("year", "month", "day", "hour", "Temperature")
 temp_2025 <- read.table("../data/environmental/mokh1h2025.txt", sep = "", skip = 0, header = F, na.strings = "NA")[,c(1:4, 15)]
 colnames(temp_2025) <- c("year", "month", "day", "hour", "Temperature")
 
 # Bind data together and subset for temps between March - October 
-mokh_temps <- bind_rows(temp_2019, temp_2021, temp_2025) %>%
+mokh_temps <- bind_rows(temp_2019, temp_2020, temp_2021, temp_2022, temp_2023, temp_2024, temp_2025) %>%
   replace_with_na(replace = list(Temperature = c("MM", "9   9.", ".0 999", "999", "0 999."))) %>%
   filter(month >= 3 & month <= 10)
 ```
@@ -1064,166 +1071,9 @@ subset_filled <- subset_data %>%
           sprintf("%d-%02d-%02d %02d:00:00", year, month, day, hour),
           tz = "UTC"))) %>%
   arrange(year, month, day, hour)
-
 ```
 
 Plot 2019, 2021, 2023, and 2025
-```{r}
-subset_filled$datetime <- as.POSIXct(subset_filled$datetime)
-
-# Keep only one unique row per timestamp
-subset_cleaned <- subset_filled %>%
-  distinct(datetime, .keep_all = TRUE)
-
-#### PANEL A: Time Series
-plot_summary <- subset_cleaned %>%
-  filter(year %in% c(2019, 2021, 2023, 2025),
-         month >= 3 & month <= 10) %>%
-  mutate(dummy_date = as.Date(paste0("2024-", month, "-", day))) %>%
-  group_by(year, dummy_date) %>%
-  dplyr::summarise(
-    # Use a custom check to prevent Inf if all values are NA
-    mean_temp = if(all(is.na(Temperature))) NA else mean(Temperature, na.rm = TRUE),
-    min_temp  = if(all(is.na(Temperature))) NA else min(Temperature, na.rm = TRUE),
-    max_temp  = if(all(is.na(Temperature))) NA else max(Temperature, na.rm = TRUE),
-    .groups = "drop")
-
-label_text <- paste0(
-  "<span style='color:#e41a1c;'>**2019:** 5.3 DHWs</span><br>",
-  "<span style='color:#377eb8;'>**2021:** 0 DHWs</span><br>",
-  "<span style='color:#4daf4a;'>**2023:** 0 DHWs</span><br>",
-  "<span style='color:#984ea3;'>**2025:** 0.19 DHWs</span>"
-)
-
-p_time <- ggplot(plot_summary, aes(x = dummy_date, color = as.factor(year), fill = as.factor(year))) +
-  # Shading for Daily Min/Max (geom_ribbon handles NAs by leaving gaps)
-  geom_ribbon(aes(ymin = min_temp, ymax = max_temp), alpha = 0.2, color = NA) +
-  # All lines are now solid
-  geom_line(aes(y = mean_temp), linewidth = 1.5, linetype = "solid") +
-  geom_hline(yintercept = 27.3, linetype = "dashed", color = "black") +
-  geom_hline(yintercept = 28.3, linetype = "dotted", color = "black") +
-  scale_x_date(date_labels = "%b", 
-               date_breaks = "1 month", 
-               limits = c(as.Date("2024-03-01"), as.Date("2024-11-01")),
-               expand = c(0,0)) +
-  scale_y_continuous(breaks = seq(20, 32, by = 1)) +
-  #scale_color_brewer(palette = "Set1") +
-  #scale_fill_brewer(palette = "Set1") +
-  # annotate(
-  #   "richtext",
-  #   x = as.Date("2024-09-30"), # Positions box at the far right
-  #   y = 22,                     # Positions box at the bottom
-  #   label = label_text,
-  #   fill = "white",             # Background color
-  #   color = "black",            # Border color
-  #   label.size = 0.8,
-  #   label.padding = unit(c(0.5, 0.5, 0.5, 0.5), "lines"),
-  #   label.r = unit(0, "lines"), # Square corners
-  #   hjust = 1, vjust = 0,       # Align bottom-right
-  #   size = 7) +                    # Adjust text size to match your base_size
-  theme_classic(base_size = 26) + # Massive base size
-  theme(
-    axis.text = element_text(color = "black", size = 22),
-    axis.title = element_text(face = "bold", size = 28),
-    legend.title = element_text(face = "bold", size = 24),
-    legend.text = element_text(size = 22),
-    legend.position = "right",
-    plot.margin = margin(10, 10, 10, 10)
-  ) +
-  labs(x = "", y = "Temperature (°C)", color = "Year", fill = "Year"); p_time
-
-#### PANEL B: Frequency
-# freq_data_clean <- subset_filled %>%
-#   filter(year %in% c(2019, 2021, 2023, 2025), month >= 3, month <= 10) %>%
-#   # Create 0.5 bins: multiplying by 2, rounding, then dividing by 2
-#   mutate(temp_bin = round(Temperature * 2) / 2) %>% 
-#   filter(!is.na(temp_bin), temp_bin >= 22, temp_bin <= 30.5) %>%
-#   group_by(year, temp_bin) %>%
-#   # 'count' here represents total hours since each row is an hour
-#   dplyr::summarise(total_hours = n(), .groups = "drop")
-# p_hours <- ggplot(freq_data_clean, aes(x = temp_bin, y = total_hours, fill = as.factor(year))) +
-#   # Keep your background shading
-#   annotate("rect", xmin = 26.5, xmax = 27.5, ymin = 0, ymax = Inf, fill = "grey70", alpha = 0.5) +
-#   annotate("rect", xmin = 27.5, xmax = Inf, ymin = 0, ymax = Inf, fill = "grey40", alpha = 0.5) +
-#   # Use position_dodge with a specified width so bars don't overlap strangely
-#   geom_bar(stat = "identity", position = position_dodge(width = 0.4), color = "black", linewidth = 0.4) +
-#   scale_y_continuous(expand = c(0, 0)) +
-#   # Update X axis to show half-degree breaks
-#   scale_x_continuous(breaks = seq(22, 30, 0.5), limits = c(21.5, 30.5)) +
-#   scale_fill_brewer(palette = "Set1") +
-#   theme_classic(base_size = 22) +
-#   theme(
-#     axis.text.x = element_text(angle = 45, hjust = 1), # Angle labels if they get crowded
-#     axis.text = element_text(color = "black"),
-#     axis.title = element_text(face = "bold"),
-#     legend.title = element_blank()
-#   ) +
-#   labs(x = "Temperature Bin (°C)", y = "Total Time (Hours)"); p_hours
-subset_cleaned$year <- factor(subset_cleaned$year, levels = c("2025", "2023", "2021", "2019"))
-year_colors <- c("2019" = "#e41a1c", "2021" = "#377eb8", "2023" = "#4daf4a", "2025" = "#984ea3")
-dhw_labels <- data.frame(
-  year = factor(c("2019", "2021", "2023", "2025"), 
-                levels = c("2025", "2023", "2021", "2019")),
-  dhw_text = c("5.3 DHWs", "0 DHWs", "0 DHWs", "0.19 DHWs")
-)
-
-ridge_freq <- ggplot(subset_cleaned, aes(x = Temperature, y = as.factor(year), 
-                          # Use cut to create 3 shading zones
-                          fill = after_stat(cut(x, 
-                                                breaks = c(-Inf, 27.3, 28.3, Inf), 
-                                                labels = c("Normal", "Warning", "Stress"))), 
-                          color = as.factor(year))) + 
-  geom_density_ridges_gradient(
-    scale = 0.9, 
-    rel_min_height = 0.01,
-    linewidth = 1.5) +
-  geom_text(data = dhw_labels, 
-            aes(x = 21.5, y = year, label = dhw_text, color = year), 
-            inherit.aes = FALSE,
-            hjust = 0, 
-            vjust = -1.6, # Adjust this to move text up/down relative to the ridge
-            size = 7, 
-            fontface = "bold") +
-  # Manual colors: Gray for normal, Light Red for warning, Dark Red for stress
-  scale_fill_manual(
-    values = c("Normal" = "gray80", "Warning" = "#fbb4ae", "Stress" = "#e41a1c"), 
-    guide = "none"
-  ) +
-  scale_color_manual(values = year_colors, guide = "none") +
-  #scale_color_brewer(palette = "Set1", guide = "none") + 
-  scale_x_continuous(breaks = seq(22, 32, 1), expand = c(0.01, 0)) +
-  scale_y_discrete(expand = expansion(mult = c(0.01, 0.4))) +
-  theme_classic(base_size = 26) + 
-  theme(
-    axis.text = element_text(color = "black", size = 22),
-    axis.title = element_text(face = "bold", size = 28), 
-    legend.position = "none",
-    plot.margin = margin(10, 10, 10, 10)) +
-  labs(x = "Temperature (°C)", y = "Year"); ridge_freq
-
-## Combine and Save
-final_plot <- (p_time + ridge_freq) + 
-  plot_layout(widths = c(1.8, 1), guides = "collect") + 
-  plot_annotation(tag_levels = 'A') & 
-  theme(plot.tag = element_text(size = 32, face = "bold"))
-
-# Save 
-ggsave("../output/environmental/Temperatures_Mar-Oct_2019_2021_2023_2025.pdf", 
-       plot = final_plot, 
-       width = 20, 
-       height = 8, 
-       units = "in", 
-       device = "pdf",
-       dpi = 300)
-ggsave("../output/environmental/Temperatures_Mar-Oct_2019_2021_2023_2025.png", 
-       plot = final_plot, 
-       width = 20, 
-       height = 8, 
-       units = "in", 
-       dpi = 300)
-```
-
-Changing colors to viridis
 ```{r}
 subset_filled$datetime <- as.POSIXct(subset_filled$datetime)
 
@@ -1339,6 +1189,127 @@ ggsave("../output/environmental/Temperatures_Mar-Oct_2019_2021_2023_2025.png",
        plot = final_plot, width = 20, height = 8, units = "in", dpi = 300)
 ```
 
+Include 2019-2025
+```{r}
+# Ensure datetime is POSIXct & filter unique rows
+subset_filled$datetime <- as.POSIXct(subset_filled$datetime)
+subset_cleaned <- subset_filled %>%
+  distinct(datetime, .keep_all = TRUE)
+
+# -------------------------------------------------------------
+# 1. SETUP DATA & COLOUR PALETTE (2019–2025)
+# -------------------------------------------------------------
+all_years <- 2019:2025
+
+# Color palette across all 7 years
+year_colors <- c(
+  "2019" = "#4A2040", # Plum / Grape (Bleaching year)
+  "2020" = "#5C4A72", # Slate Purple
+  "2021" = "#2C6793", # Steel Blue
+  "2022" = "#2B8C85", # Teal
+  "2023" = "#1F784D", # Emerald / Forest Green
+  "2024" = "#8E9B34", # Olive / Lime
+  "2025" = "#C85A32"  # Terracotta / Copper
+)
+
+# Maximum DHW values per year 
+dhw_info <- data.frame(
+  year = all_years,
+  dhw_text = c("5.3 DHWs", "0.14 DHWs", "0 DHWs", "0.15 DHWs", "0 DHWs", "0 DHWs", "0.19 DHWs")
+)
+
+# Prepare time series summary (Mar–Oct)
+plot_summary <- subset_cleaned %>%
+  filter(year %in% all_years, month >= 3 & month <= 10) %>%
+  mutate(dummy_date = as.Date(paste0("2024-", month, "-", day))) %>%
+  group_by(year, dummy_date) %>%
+  dplyr::summarise(
+    mean_temp = if(all(is.na(Temperature))) NA else mean(Temperature, na.rm = TRUE),
+    min_temp  = if(all(is.na(Temperature))) NA else min(Temperature, na.rm = TRUE),
+    max_temp  = if(all(is.na(Temperature))) NA else max(Temperature, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Prepare subset for density distributions
+density_summary <- subset_cleaned %>%
+  filter(year %in% all_years, month >= 3 & month <= 10)
+
+# -------------------------------------------------------------
+# 2. TOP ROW: TIME SERIES BY YEAR (Faceted Columns)
+# -------------------------------------------------------------
+p_top <- ggplot(plot_summary, aes(x = dummy_date)) +
+  geom_ribbon(aes(ymin = min_temp, ymax = max_temp, fill = as.factor(year)), alpha = 0.25, show.legend = FALSE) +
+  geom_line(aes(y = mean_temp, color = as.factor(year)), linewidth = 1.1, show.legend = FALSE) +
+  geom_hline(yintercept = 27.3, linetype = "dashed", color = "gray30", linewidth = 0.6) +
+  geom_hline(yintercept = 28.3, linetype = "dotted", color = "black", linewidth = 0.8) +
+  # Break every 2 months (Mar, May, Jul, Sep, Nov) and set strict limits
+  scale_x_date(date_labels = "%b", 
+               date_breaks = "2 months", 
+               limits = c(as.Date("2024-03-01"), as.Date("2024-11-01")),
+               expand = c(0.02, 0)) +
+  scale_y_continuous(breaks = seq(20, 32, by = 2), limits = c(21, 31)) +
+  scale_color_manual(values = year_colors) +
+  scale_fill_manual(values = year_colors) +
+  facet_wrap(~year, nrow = 1) +
+  theme_classic(base_size = 20) + 
+  theme(
+    # Angle x-axis labels to prevent edge-to-edge text collisions
+    axis.text.x = element_text(color = "black", size = 13),
+    axis.text.y = element_text(color = "black", size = 16),
+    axis.title = element_text(face = "bold", size = 20),
+    strip.background = element_rect(fill = "gray95", color = NA),
+    strip.text = element_text(face = "bold", size = 18),
+    # INCREASE GAP BETWEEN COLUMNS HERE (from 1 to 2 lines or ~15pt):
+    panel.spacing = unit(2, "lines"),
+    plot.margin = margin(10, 10, 5, 10)
+  ) +
+  labs(x = "", y = "Temperature (°C)")
+
+# -------------------------------------------------------------
+# 3. BOTTOM ROW: DENSITY DISTRIBUTIONS BY YEAR (Faceted Columns)
+# -------------------------------------------------------------
+p_bottom <- ggplot(density_summary, aes(x = Temperature)) +
+  geom_density(aes(fill = after_stat(cut(x, 
+                                          breaks = c(-Inf, 27.3, 28.3, Inf), 
+                                          labels = c("Normal", "Warning", "Stress"))),
+                   color = as.factor(year)),
+               linewidth = 1.1, alpha = 0.85) +
+  geom_text(data = dhw_info, 
+            aes(x = 21.8, y = 0.42, label = dhw_text, color = as.factor(year)), 
+            hjust = 0, size = 4.8, fontface = "bold", inherit.aes = FALSE) +
+  scale_fill_manual(
+    values = c("Normal" = "gray80", "Warning" = "#fbb4ae", "Stress" = "#e41a1c"), 
+    guide = "none"
+  ) +
+  scale_color_manual(values = year_colors, guide = "none") +
+  scale_x_continuous(breaks = seq(22, 30, by = 2), limits = c(21, 31)) +
+  scale_y_continuous(breaks = seq(0, 0.4, by = 0.1), expand = expansion(mult = c(0, 0.05))) +
+  facet_wrap(~year, nrow = 1) +
+  theme_classic(base_size = 20) + 
+  theme(
+    axis.text = element_text(color = "black", size = 15),
+    axis.title = element_text(face = "bold", size = 20),
+    strip.background = element_blank(),
+    strip.text = element_blank(),
+    # MATCH TOP PANEL SPACING EXACTLY:
+    panel.spacing = unit(2, "lines"),
+    plot.margin = margin(5, 10, 10, 10)
+  ) +
+  labs(x = "Temperature (°C)", y = "Density")
+
+# -------------------------------------------------------------
+# 4. COMBINE AND SAVE
+# -------------------------------------------------------------
+final_plot <- (p_top / p_bottom) + 
+  plot_annotation(tag_levels = 'A') & 
+  theme(plot.tag = element_text(size = 28, face = "bold"))
+
+# Save wide format figure (7 columns wide)
+ggsave("../output/environmental/Temperatures_Mar-Oct_2019-2025_Grid.pdf", 
+       plot = final_plot, width = 26, height = 9, units = "in", device = "pdf", dpi = 300)
+ggsave("../output/environmental/Temperatures_Mar-Oct_2019-2025_Grid.png", 
+       plot = final_plot, width = 26, height = 9, units = "in", dpi = 300)
+```
 
 Calculate percentage of time "in the red" (ie above 28.3C) and above MMM (27.3)
 ```{r}
@@ -1358,5 +1329,228 @@ mmm_summary <- subset_cleaned %>%
     percent_stress = (hours_above_27.3 / total_hours) * 100)
 ```
 
+Look at temps prior to sampling
+```{r}
+# Update with exact field collection dates
+sample_dates <- tibble(
+  sample_id = c("2023_sampling", "2025_sampling"),
+  datetime  = c(ymd("2023-09-21"), ymd("2025-10-01"))
+)
+
+# Function to calculate mean, SEM, and n
+calc_stats <- function(df, start_date, end_date, sample_id, window_label) {
+  sub_df <- df %>%
+    filter(datetime >= as.POSIXct(start_date) & datetime < as.POSIXct(end_date))
+  
+  if (nrow(sub_df) > 0) {
+    mean_val <- mean(sub_df$Temp_C, na.rm = TRUE)
+    sem_val  <- sd(sub_df$Temp_C, na.rm = TRUE) / sqrt(sum(!is.na(sub_df$Temp_C)))
+    n_val    <- sum(!is.na(sub_df$Temp_C))
+  } else {
+    mean_val <- NA
+    sem_val  <- NA
+    n_val    <- 0
+  }
+  
+  tibble(
+    sample_id   = sample_id,
+    window      = window_label,
+    start_date  = as.character(as.Date(start_date)),
+    end_date    = as.character(as.Date(end_date)),
+    mean_temp   = round(mean_val, 2),
+    sem_temp    = round(sem_val, 3),
+    n           = n_val
+  )
+}
+
+# Loop over updated sampling dates
+thermal_history_results <- map_dfr(1:nrow(sample_dates), function(i) {
+  s_date <- sample_dates$datetime[i]
+  s_id   <- sample_dates$sample_id[i]
+  s_year <- year(s_date)
+  
+  # Windows relative to actual collection day
+  day_start   <- s_date - days(1)   # Exactly 24 hours / 1 day prior
+  week_start  <- s_date - days(7)   # 7 days prior
+  month_start <- s_date - days(30)  # 30 days prior
+  
+  # Seasonal windows
+  july_sept_start <- ymd(paste0(s_year, "-07-01"))
+  july_sept_end   <- ymd(paste0(s_year, "-09-21"))
+  
+  july_oct_start  <- ymd(paste0(s_year, "-07-01"))
+  july_oct_end    <- ymd(paste0(s_year, "-10-01"))
+  
+  bind_rows(
+    calc_stats(all_data, day_start, s_date, s_id, "1_day_prior"),
+    calc_stats(all_data, week_start, s_date, s_id, "1_week_prior"),
+    calc_stats(all_data, month_start, s_date, s_id, "1_month_prior"),
+    calc_stats(all_data, july_sept_start, july_sept_end, s_id, "July_to_Sept"),
+    calc_stats(all_data, july_oct_start, july_oct_end, s_id, "July_to_Oct")
+  )
+})
+
+thermal_history_results
+```
+
+Run t-test to see if there are differences in the collection temps
+```{r}
+# Ensure datetime is POSIXct
+all_data <- all_data %>%
+  dplyr::mutate(datetime = as.POSIXct(datetime))
+
+# Define actual collection dates
+date_2023 <- as.POSIXct("2023-09-21")
+date_2025 <- as.POSIXct("2025-10-01")
+
+# Refactored function using explicit date parameters
+run_temp_ttest <- function(df, window_name, start_2023, end_2023, start_2025, end_2025) {
+  
+  data_2023 <- df %>% 
+    dplyr::filter(datetime >= as.POSIXct(start_2023) & datetime <= as.POSIXct(end_2023)) %>% 
+    dplyr::mutate(year_group = "2023")
+  
+  data_2025 <- df %>% 
+    dplyr::filter(datetime >= as.POSIXct(start_2025) & datetime <= as.POSIXct(end_2025)) %>% 
+    dplyr::mutate(year_group = "2025")
+  
+  combined <- dplyr::bind_rows(data_2023, data_2025)
+  
+  # Welch's two-sample t-test
+  t_res <- t.test(Temp_C ~ year_group, data = combined, var.equal = FALSE)
+  
+  mean_2023 <- round(mean(data_2023$Temp_C, na.rm = TRUE), 2)
+  mean_2025 <- round(mean(data_2025$Temp_C, na.rm = TRUE), 2)
+  diff_temp <- round(mean_2025 - mean_2023, 2)
+  
+  tibble::tibble(
+    Window    = window_name,
+    Mean_2023 = mean_2023,
+    Mean_2025 = mean_2025,
+    Delta_T   = diff_temp,
+    t_stat    = round(as.numeric(t_res$statistic), 2),
+    df        = round(as.numeric(t_res$parameter), 1),
+    p_value   = ifelse(t_res$p.value < 0.001, "< 0.001", as.character(round(t_res$p.value, 3)))
+  )
+}
+
+# Run t-tests across all windows seamlessly
+ttest_results <- dplyr::bind_rows(
+  # 1 Day Prior
+  run_temp_ttest(
+    all_data, "1 Day Prior",
+    date_2023 - days(1), date_2023,
+    date_2025 - days(1), date_2025
+  ),
+  # 1 Week Prior
+  run_temp_ttest(
+    all_data, "1 Week Prior",
+    date_2023 - days(7), date_2023,
+    date_2025 - days(7), date_2025
+  ),
+  # 1 Month Prior
+  run_temp_ttest(
+    all_data, "1 Month Prior",
+    date_2023 - days(30), date_2023,
+    date_2025 - days(30), date_2025
+  ),
+  # Summer: July 1 - Sept 30
+  run_temp_ttest(
+    all_data, "July - Sept",
+    "2023-07-01 00:00:00", "2023-09-30 23:59:59",
+    "2025-07-01 00:00:00", "2025-09-30 23:59:59"
+  )
+)
+
+print(ttest_results)
+
+# Plot
+plot_data <- thermal_history_results %>%
+  filter(window %in% c("1_day_prior", "1_week_prior", "1_month_prior", "July_to_Sept")) %>%
+  mutate(
+    window = factor(
+      window, 
+      levels = c("1_day_prior", "1_week_prior", "1_month_prior", "July_to_Sept"),
+      labels = c("1 Day Prior", "1 Week Prior", "1 Month Prior", "July–Sept")
+    ),
+    Year = ifelse(grepl("2023", sample_id), "2023", "2025")
+  )
+
+# 2. Point Plot with SEM Error Bars
+p_thermal_points <- ggplot(plot_data, aes(x = window, y = mean_temp, color = Year)) +
+  # Add SEM error bars
+  geom_errorbar(
+    aes(ymin = mean_temp - sem_temp, ymax = mean_temp + sem_temp),
+    position = position_dodge(0.4), 
+    width = 0.2, 
+    linewidth = 0.8
+  ) +
+  # Add mean points
+  geom_point(position = position_dodge(0.4), size = 4) +
+  # Axis limits and spacing
+  coord_cartesian(ylim = c(26.5, 28.0)) +
+  scale_y_continuous(breaks = seq(26.5, 28.0, by = 0.25)) +
+  scale_color_manual(values = c("2023" = "#1F784D", "2025" = "#C85A32")) +
+  theme_classic(base_size = 18) +
+  theme(
+    axis.text.y = element_text(color = "black", size = 14),
+    # Angle X-axis text slightly to prevent "Prior1" overlap seen in the image
+    axis.text.x = element_text(color = "black", size = 13, face = "bold", angle = 30, hjust = 1),
+    axis.title = element_text(face = "bold", size = 16),
+    legend.position = "top",
+    legend.title = element_text(face = "bold", size = 14),
+    legend.text = element_text(size = 13),
+    plot.margin = margin(10, 10, 10, 10)
+  ) +
+  labs(
+    x = "Pre-Sampling Window", 
+    y = "Mean In-Situ Temperature (°C)", 
+    color = "Sampling Year"
+  ); p_thermal_points
+```
+
+Look at diel variation
+```{r}
+# Ensure datetime is POSIXct and extract date
+all_data <- all_data %>%
+  mutate(
+    datetime = as.POSIXct(datetime),
+    date = as.Date(datetime)
+  )
+
+# Calculate daily diel metrics per calendar day
+daily_diel_stats <- all_data %>%
+  filter(!is.na(Temp_C)) %>%
+  group_by(year, date) %>%
+  dplyr::summarise(
+    n_readings = n(),
+    t_min      = min(Temp_C),
+    t_max      = max(Temp_C),
+    diel_range = t_max - t_min,
+    diel_sd    = sd(Temp_C),
+    .groups    = "drop"
+  ) %>%
+  # Filter out partial days (e.g., logger deployment/retrieval days with < 20 hours of data)
+  # Assuming 15-min intervals (96 points/day) or 1-hour intervals (24 points/day)
+  filter(n_readings >= 20)
+
+# Summarize diel metrics for pre-sampling windows (e.g., 1 month prior to collection)
+diel_summary_1month <- daily_diel_stats %>%
+  filter(
+    (date >= as.Date("2023-09-20") & date <= as.Date("2023-09-21")) |
+    (date >= as.Date("2025-09-30") & date <= as.Date("2025-10-01"))
+  ) %>%
+  group_by(year) %>%
+  dplyr::summarise(
+    n_days           = n(),
+    mean_diel_range  = mean(diel_range),
+    sd_diel_range    = sd(diel_range),
+    max_diel_range   = max(diel_range),
+    min_diel_sd     = min(diel_range),
+    .groups          = "drop"
+  )
+
+print(diel_summary_1month)
+```
 
 
