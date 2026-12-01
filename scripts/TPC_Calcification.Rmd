@@ -1455,7 +1455,7 @@ sig_data <- data.frame(
   trait = rep(c("E", "Eh", "lnc", "Topt_C", "Rmax_log"), each = 2),
   Species = rep(c("Montipora capitata", "Porites compressa"), 5),
   sig_label = c(
-    "PxY*", "P*",      # E (A, B)
+    "PxY*", "n.s.",      # E (A, B)
     "n.s.", "n.s.",    # Eh (C, D)
     "n.s.", "Y*",      # lnc (E, F)
     "n.s.", "n.s.",    # Topt_C (G, H)
