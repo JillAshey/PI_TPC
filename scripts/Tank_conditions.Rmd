@@ -13,6 +13,7 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 library(fs)
 library(naniar)
+library(ggtext)
 ```
 
 ## 2023 
@@ -27,8 +28,7 @@ Plot
 ```{r}
 light_text <- expression(
   atop(
-    "See Scucchia et al. 2026 for light data.",
-    paste("Average tank PAR of 493 ", mu, "mol m"^"-2", " s"^"-1", ".")))
+    paste("2023 Tank PAR ranged from 0-595 ", mu, "mol m"^"-2", " s"^"-1", ".")))
 
 light_2023 <- ggplot() +
   annotate(
@@ -44,7 +44,6 @@ light_2023 <- ggplot() +
     panel.background = element_rect(fill = "white", color = NA)); light_2023
 ```
 
-
 ### Temperature 
 
 Read in csvs
@@ -56,8 +55,6 @@ files <- dir_ls(data_dir, regexp = "controller.*\\.csv$")
 
 controller_data <- files %>%
   map_dfr(function(file_path) {
-    # Read CSV, skipping the header line if needed
-    # (If skipping the header line drops column names, use skip = 1 and set col_names explicitly)
     df <- read_csv(
       file_path,
       skip = 1, 
@@ -69,11 +66,7 @@ controller_data <- files %>%
       ),
       show_col_types = FALSE
     )
-    
-    # Extract controller ID from file path (e.g., "controller01")
     controller_id <- str_extract(path_file(file_path), "controller\\d+")
-    
-    # Clean up numerical values (strip " °C" unit strings)
     df %>%
       mutate(
         Controller = controller_id,
@@ -141,6 +134,7 @@ tank_2023 <- ggplot(summary_data, aes(x = Time_bin, y = Mean_Temp)) +
     alpha = 0.2,
     color = "grey") +
   scale_x_datetime(date_breaks = "1 day", date_labels = "%Y-%m-%d") +
+  #scale_y_continuous(limits = c(26.8, 28.5), breaks = c(27, 27.5, 28)) +
   geom_line(linewidth = 0.8) +
   annotate(
     "text",
@@ -161,5 +155,209 @@ theme(
     axis.text.x = element_text(angle = 45, hjust = 1)); tank_2023
 ```
 
+## 2025
 
+### Light
+
+Read in csvs
+```{r, include=F}
+data_dir_par <- "../data/environmental/tanks/2025"
+
+# List all PAR CSV files
+par_files <- dir_ls(data_dir_par, regexp = ".*PAR.*\\.csv$")
+
+raw_par_data <- par_files %>%
+  map_dfr(function(file_path) {
+    read_csv(
+      file_path,
+      skip = 1,
+      col_names = c("Time", "PAR", "PAR1m", "PAR5m"),
+      col_types = cols(
+        Time  = col_datetime(),
+        PAR   = col_character(),
+        PAR1m = col_character(),
+        PAR5m = col_character()
+      ),
+      show_col_types = FALSE
+    )
+  }) %>%
+  # Strip " PAR" unit text and cast to numeric
+  mutate(
+    across(c(PAR, PAR1m, PAR5m), ~ as.numeric(str_replace(.x, "\\s*PAR", "")))
+  ) %>%
+  na.omit() %>%
+  mutate(
+    # parse_number() automatically extracts numeric values and drops " PAR" text
+    PAR   = parse_number(as.character(PAR)),
+    PAR1m = parse_number(as.character(PAR1m)),
+    PAR5m = parse_number(as.character(PAR5m)))
+```
+
+Summarize and plot
+```{r}
+summary_par <- raw_par_data %>%
+  mutate(
+    # Bin by 10-minute intervals to capture all controllers together
+    Time_bin = floor_date(Time, unit = "minute")
+  ) %>%
+  group_by(Time_bin) %>%
+  dplyr::summarize(
+    Mean_PAR = mean(PAR, na.rm = TRUE),
+    SD_PAR   = ifelse(n() > 1, sd(PAR, na.rm = TRUE), 0),
+    N_tanks   = n(),
+    SE_PAR   = SD_PAR / sqrt(N_tanks),
+    .groups   = "drop"
+  ) 
+min(summary_par$Mean_PAR)
+max(summary_par$Mean_PAR)
+
+# Plot
+light_2025 <- ggplot(summary_par, aes(x = Time_bin, y = Mean_PAR)) +
+  geom_ribbon(
+    aes(ymin = Mean_PAR - SE_PAR, ymax = Mean_PAR + SE_PAR),
+    alpha = 0.2,
+    color = "grey"
+  ) +
+  geom_line(linewidth = 0.8) +
+  scale_x_datetime(date_breaks = "1 day", date_labels = "%Y-%m-%d") +
+  scale_y_continuous(limits = c(0, 500), breaks = seq(0, 500, by = 100)) +
+  labs(
+    x = "Time",
+    y = expression(bold("PAR (" * mu * "mol m"^-2 * " s"^-1 * ")"))
+  ) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(face = "bold", size = 15),
+    axis.text = element_text(size = 12, color = "black"),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  ); light_2025
+```
+
+### Temperature 
+
+Read in csvs
+```{r, include=F}
+data_dir <- "../data/environmental/tanks/2025"
+
+# CSV files 
+files <- dir_ls(data_dir, regexp = "controller.*\\.csv$")
+
+controller_data <- files %>%
+  map_dfr(function(file_path) {
+    # Read CSV, skipping the header line if needed
+    # (If skipping the header line drops column names, use skip = 1 and set col_names explicitly)
+    df <- read_csv(
+      file_path,
+      skip = 1, 
+      col_names = c("Time", "PV", "SP"),
+      col_types = cols(
+        Time = col_datetime(),
+        PV   = col_character(),
+        SP   = col_character()
+      ),
+      show_col_types = FALSE
+    )
+    
+    # Extract controller ID from file path (e.g., "controller01")
+    controller_id <- str_extract(path_file(file_path), "controller\\d+")
+    
+    # Clean up numerical values (strip " °C" unit strings)
+    df %>%
+      mutate(
+        Controller = controller_id,
+        PV = as.numeric(str_replace(PV, "\\s*°C", "")),
+        SP = as.numeric(str_replace(SP, "\\s*°C", ""))
+      )
+  })
+```
+
+Plot data
+```{r}
+# Select specific cols 
+controller_data <- controller_data %>%
+  select(Time, PV, Controller) %>%
+  dplyr::rename(Temperature_C = PV)
+
+# Plot timeseries by Controller
+ggplot(controller_data, aes(x = Time, y = Temperature_C, color = Metric)) +
+  geom_line(alpha = 0.8, linewidth = 0.6, color = "black") +
+  facet_wrap(~ Controller, scales = "free_y") +
+  labs(
+    title = "Tank Controller Temperature Time Series",
+    x = "Time",
+    y = "Temperature (°C)",
+    color = "Type"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    panel.grid.minor = element_blank()
+  )
+```
+
+Select ambient controllers only 
+```{r}
+amb_controller_data <- controller_data %>%
+  filter(Controller == c("controller01", "controller02", "controller03", "controller04", "controller10", "controller11", "controller16", "controller17", "controller18", "controller19", "controller20"))
+```
+
+Calculate avg across controllers
+```{r}
+summary_data <- amb_controller_data %>%
+  mutate(
+    # Bin by 10-minute intervals to capture all controllers together
+    Time_bin = floor_date(Time, unit = "10 minutes")
+  ) %>%
+  group_by(Time_bin) %>%
+  dplyr::summarize(
+    Mean_Temp = mean(Temperature_C, na.rm = TRUE),
+    SD_Temp   = ifelse(n() > 1, sd(Temperature_C, na.rm = TRUE), 0),
+    N_tanks   = n(),
+    SE_Temp   = SD_Temp / sqrt(N_tanks),
+    .groups   = "drop"
+  ) 
+
+# Add label of avg temp to plot
+overall_mean <- mean(summary_data$Mean_Temp, na.rm = TRUE)
+overall_se <- sd(summary_data$Mean_Temp, na.rm = TRUE) / sqrt(nrow(summary_data))
+avg_label <- sprintf("2025 Tank Mean: %.2f ± %.2f °C", overall_mean, overall_se)
+
+# Plot
+tank_2025 <- ggplot(summary_data, aes(x = Time_bin, y = Mean_Temp)) +
+  geom_ribbon(
+    aes(ymin = Mean_Temp - SE_Temp, ymax = Mean_Temp + SE_Temp),
+    alpha = 0.2,
+    color = "grey") +
+  scale_x_datetime(date_breaks = "1 day", date_labels = "%Y-%m-%d") +
+  scale_y_continuous(limits = c(26.8, 28.5), breaks = c(27, 27.5, 28)) +
+  geom_line(linewidth = 0.8) +
+  annotate(
+    "text",
+    x = max(summary_data$Time_bin, na.rm = TRUE),
+    y = min(summary_data$Mean_Temp - summary_data$SE_Temp, na.rm = TRUE),
+    label = avg_label,
+    hjust = 1.05,
+    vjust = 1.2,
+    size = 4,
+    fontface = "bold") +
+  labs(
+    x = "Time",
+    y = "Temperature (°C)") +
+  theme_classic() +
+theme(
+    axis.title = element_text(face = "bold", size = 15),
+    axis.text = element_text(size = 12, color = "black"),
+    axis.text.x = element_text(angle = 45, hjust = 1)); tank_2025
+```
+
+## Assemble multi-panel plot
+
+```{r}
+final_plot <- (tank_2023 + light_2023) / (tank_2025 + light_2025) + 
+  plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_markdown(face = "bold", size = 24)); final_plot
+
+ggsave("../output/environmental/tank_conditions.png", final_plot, width=16, height=12, dpi=300)
+ggsave("../output/environmental/tank_conditions.pdf", final_plot, width=16, height=12, dpi=300)
+```
 
